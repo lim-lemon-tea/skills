@@ -1,0 +1,5 @@
+name: find-skills
+title: Find Skills
+description: Helps users discover and install agent skills when they ask how to do something, look for a skill for a task, or want to extend capabilities.
+category: Work and knowledge
+include_in_prompt: false

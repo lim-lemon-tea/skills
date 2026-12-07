@@ -1,0 +1,5 @@
+name: free_activity_lifecycle
+title: Free activity pick, entry and draw check
+description: Pick, enter when instructed, and check free draw activities without duplicates or lost entries.
+category: Personal planning
+include_in_prompt: false
