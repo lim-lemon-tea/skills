@@ -1,0 +1,5 @@
+name: review-animations
+title: Review Animations
+description: Reviews animation and motion code against a high craft bar derived from Emil Kowalski's design engineering philosophy. Default to flagging; approval is earned.
+category: Work and knowledge
+include_in_prompt: false
