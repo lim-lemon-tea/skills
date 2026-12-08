@@ -1,0 +1,5 @@
+name: hypit
+title: Hypit
+description: Direct and produce videos with Hypit, primarily through generated media and authored components while incorporating briefs, references or supplied material; includes SVML/SVS/SVRun authoring and Runtime or credential setup.
+category: Work and knowledge
+include_in_prompt: false

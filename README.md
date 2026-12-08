@@ -9,6 +9,9 @@ Agent skills I use and share. Each skill lives in its own folder with a `SKILL.m
 | [free_activity_lifecycle](free_activity_lifecycle/) | Pick, enter when instructed, and check free draw activities without duplicates or lost entries. |
 | [find-skills](find-skills/) | Discover and install skills from the open agent skills ecosystem. |
 | [review-animations](review-animations/) | Review animation and motion code against a high craft bar, with a findings table and a block/approve verdict. |
+| [hyperframes](hyperframes/) | Make, edit, animate and render videos with HyperFrames (HTML rendered to MP4): promos, explainers, captions, overlays and motion. |
+| [remotion-best-practices](remotion-best-practices/) | Router for all Remotion skills: create, author, preview and render videos in React. |
+| [hypit](hypit/) | Direct and produce videos with Hypit, mainly through generated media and authored components, from briefs, references or supplied material. |
 
 ## Install
 
@@ -20,6 +23,9 @@ Install one skill with the Skills CLI:
 npx skills add lim-lemon-tea/skills@free_activity_lifecycle
 npx skills add lim-lemon-tea/skills@find-skills
 npx skills add lim-lemon-tea/skills@review-animations
+npx skills add lim-lemon-tea/skills@hyperframes
+npx skills add lim-lemon-tea/skills@remotion-best-practices
+npx skills add lim-lemon-tea/skills@hypit
 ```
 
 Or clone the whole repo:
