@@ -15,6 +15,8 @@ Agent skills I use and share. Each skill lives in its own folder with a `SKILL.m
 | [video-shotcraft](video-shotcraft/) | Make cinematic product promo videos with Remotion from real page captures, 124 shot-recipe cards, the Ink Press template, beat sync and sound design. |
 | [video](video/) | Plan and produce marketing videos with AI tools or code: product demos, explainers, social clips and ads, code-rendered product films and screen-recorded demos. |
 | [ffmpeg-skill](ffmpeg-skill/) | Edit video and audio locally with FFmpeg: cut, join, reframe, captions, overlays, loudness, platform exports and delivery checks. |
+| [beat-sync-editing](beat-sync-editing/) | Plan beat-synced edits: BPM-to-frame cut grids, phrase-based cutting, match/J/L cuts, speed ramps and pacing arcs for mashups and music-driven videos. |
+| [video-editing](video-editing/) | Edit real footage with FFmpeg and Remotion: cut lists, concatenation, proxies, audio normalization, scene and silence detection, social reframing. |
 
 ## Install
 
@@ -32,6 +34,8 @@ npx skills add lim-lemon-tea/skills@hypit
 npx skills add lim-lemon-tea/skills@video-shotcraft
 npx skills add lim-lemon-tea/skills@video
 npx skills add lim-lemon-tea/skills@ffmpeg-skill
+npx skills add lim-lemon-tea/skills@beat-sync-editing
+npx skills add lim-lemon-tea/skills@video-editing
 ```
 
 Or clone the whole repo:
