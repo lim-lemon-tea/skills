@@ -12,6 +12,9 @@ Agent skills I use and share. Each skill lives in its own folder with a `SKILL.m
 | [hyperframes](hyperframes/) | Make, edit, animate and render videos with HyperFrames (HTML rendered to MP4): promos, explainers, captions, overlays and motion. |
 | [remotion-best-practices](remotion-best-practices/) | Router for all Remotion skills: create, author, preview and render videos in React. |
 | [hypit](hypit/) | Direct and produce videos with Hypit, mainly through generated media and authored components, from briefs, references or supplied material. |
+| [video-shotcraft](video-shotcraft/) | Make cinematic product promo videos with Remotion from real page captures, 124 shot-recipe cards, the Ink Press template, beat sync and sound design. |
+| [video](video/) | Plan and produce marketing videos with AI tools or code: product demos, explainers, social clips and ads, code-rendered product films and screen-recorded demos. |
+| [ffmpeg-skill](ffmpeg-skill/) | Edit video and audio locally with FFmpeg: cut, join, reframe, captions, overlays, loudness, platform exports and delivery checks. |
 
 ## Install
 
@@ -26,6 +29,9 @@ npx skills add lim-lemon-tea/skills@review-animations
 npx skills add lim-lemon-tea/skills@hyperframes
 npx skills add lim-lemon-tea/skills@remotion-best-practices
 npx skills add lim-lemon-tea/skills@hypit
+npx skills add lim-lemon-tea/skills@video-shotcraft
+npx skills add lim-lemon-tea/skills@video
+npx skills add lim-lemon-tea/skills@ffmpeg-skill
 ```
 
 Or clone the whole repo:
