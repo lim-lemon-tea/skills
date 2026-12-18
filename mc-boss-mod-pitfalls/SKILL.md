@@ -1,0 +1,85 @@
+---
+name: mc-boss-mod-pitfalls
+description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵盖 Blockbench/Three.js 导出坐标系对齐、超大动画类 64KB 拆分、打击感与双端顿帧同步、跨阶段锁血防跳段、Oculus 光影粒子兼容与尺寸规范、PCL 2.13 Java 17 环境与假死/存档锁排查。触发词：MC模组、Forge Boss、加Boss、模组避坑、Boss动画、Oculus粒子、PCL卡退。
+---
+
+# Minecraft 1.20.1 Forge Boss 模组开发避坑与预防清单
+
+在开始编写或集成任何 Minecraft 1.20.1 Forge Boss 实体、模型、动画、粒子或打包测试前，**默认执行本清单**，将历史上踩过的坑全部提前消除。
+
+---
+
+## 一、模型与动画导出：坐标系与 `<clinit>` 防坑
+
+### 1. Three.js / Blockbench 导出 Z 轴反置修正
+- **根因**：Three.js 预览/导出脚本常用 `+Z` 朝前、`+Y` 朝上；而 Minecraft `ModelPart` 经 `LivingEntityRenderer` 渲染后为 **`-Z` 朝前、`+Y` 朝下、`+X` 为实体左侧**，且原版 Box UV 默认 `-Z` 为正面。直接导入会导致腰带结/眉毛/脚尖/骨冠前后反置、前扑变后退、双臂内折穿胸。
+- **预防（精确 180° X 轴同构变换 `M = diag(1, -1, -1)`）**：
+  - **模型方块**：每个 `addBox(x, y, z, w, h, d)` 变换为 `newZ = -(z + d)`；每个骨骼 `PartPose.offset(ox, oy, oz)` 变换为 `(ox, oy, -oz)`。
+  - **动画关键帧**：
+    - `KeyframeAnimations.posVec(x, y, z)` → **`posVec(x, y, -z)`**（MC 源码已自带 `-y`）。
+    - `KeyframeAnimations.degreeVec(rx, ry, rz)` → **`degreeVec(rx, -ry, -rz)`**（ZYX 欧拉顺序完全保真）。
+  - 导入任何第三方模型/动画前，先抽查 1 个正面附件（如腰带结、眼睛、脚尖）与 1 个直拳前扑帧的 Z 符号。
+
+### 2. 超大 `AnimationDefinition` 触发 `<clinit>` 64KB 溢出
+- **根因**：十余套高频 `CATMULLROM` 动画直接写在 `public static final` 字段初始化里，会合并进单个 `<clinit>`，极易超过 JVM 65535 字节限制报 `code too large for static initializer`。
+- **预防**：每套动画一律封装为独立 `private static AnimationDefinition build_XXX()` 方法，静态字段仅写 `public static final AnimationDefinition XXX = build_XXX();`。
+
+---
+
+## 二、1.20.1 Forge 编译与双端安全规范
+
+1. **伤害类型常量**：凋零伤害判定用 `source.is(DamageTypes.WITHER)`，1.20.1 **不存在** `DamageTypeTags.IS_WITHER`。
+2. **双端隔离**：实体类（如 `onSyncedDataUpdated`）中触发客户端镜头震动、粒子或 UI 时，必须通过 `DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ...)` 隔离，禁止服务端直接加载 `net.minecraft.client.*`。
+3. **Windows Gradle JDK 定位**：若系统 `PATH` 无 `java`，自动探测 `C:\Users\lemon\.jdks\jdk-17*` 或 Adoptium/Microsoft JDK 17，并在同一 PowerShell 会话设置 `$env:JAVA_HOME` 与 `$env:PATH` 后执行 `.\gradlew.bat build --no-daemon`。
+4. **打包同步校验**：构建成功后，同步 JAR 到客户端 `mods/` 目录，并解压校验新增 `.class`、贴图、粒子 JSON 与掉落表已打入重混淆 JAR。
+
+---
+
+## 三、节奏、压迫感与打击感出厂标准（一步到位）
+
+不要等玩家反馈“太慢/没打在身上”再返工，初次实现即按以下标准落盘：
+
+1. **裁剪空回位 + 倍速同步**
+   - 导出动画末尾常含 `1.5s~2.5s` 空回位硬直。根据关键帧有效收招点裁剪总时长，并以 `1.50x~1.80x` 加速播放（`HierarchicalModel.animate(..., speed)`），服务端命中帧按同一倍率换算并对齐。
+   - 招式间隔压至 `0~2 tick`，普攻收招支持 `55%~70%` 概率零硬直派生连段；中距离（`3.6~15` 格）立即触发突进技能或带残影的瞬步/猛扑，绝不慢走发呆。
+2. **贴身踏步 + 2-tick 活性判定窗 + 清无敌帧**
+   - 近战触发距离贴合真实臂长（`2.6~3.2` 格），前摇期间持续 `stepCloseToTarget` 挤入 `1.15~1.5` 格，避免隔空挥拳。
+   - 每次命中采用 `2 tick` 活性窗口 + `hitWindowMask` 位掩码防单帧擦边空刀，分离水平距离与垂直容差以稳定拦截浮空目标。
+   - 命中前强制 `victim.invulnerableTime = 0`，杜绝连招被原版 10t 无敌帧吞伤；对高抗击退 Boss 保留约 `45%` 最低击退系数，保证肉眼可见的受击踉跄。
+3. **五重打击感**
+   - **双端顿帧 + 延迟爆飞**：命中时同步 `DATA_HITSTOP_TICKS` + `DATA_HITSTOP_SEQ`；客户端将 `animate()` 的 `speed` 置 `0.0F` 精确冻结在命中帧并叠加渲染微震；服务端暂停 `activeMoveTick` 与双方速度（用 `skipHitstopDecrement` 避免触发当帧误扣 1t），顿帧结束瞬间用 `ClientboundSetEntityMotionPacket` 干脆炸飞目标。
+   - **短促阻尼震屏**：客户端监听 `ViewportEvent.ComputeCameraAngles`（指数衰减 `0.62F`），按命中档位（轻/重/终结/变身）与距离触发。
+   - **三层音效**：轻击（`PLAYER_ATTACK_CRIT` + `PLAYER_ATTACK_STRONG` + `ZOMBIE_ATTACK_IRON_DOOR`）、重击（`WARDEN_ATTACK_IMPACT` + 暴击 + `IRON_GOLEM_ATTACK`）、终结（监守者冲击 + `GENERIC_EXPLODE` + `ANVIL_LAND` + `WITHER_BREAK_BLOCK`）。
+   - **精确接触点特效**：取 `bossMid.lerp(victimMid, 0.72D)` 触发 `FLASH` + `SWEEP_ATTACK` + `CRIT` + 垂直冲击波环 + 脚下 `BLOCK` 碎石；出招前 `2t` 补破风声与挥击弧。
+
+---
+
+## 四、多阶段切血与 Boss 对战兼容性
+
+1. **防一击跳阶段**：在 `hurt()` 内置 `allowPhase2Clamp = true` 并在 `setHealth()` 拦截 `<= 0` 伤害（`/kill` 等 `BYPASSES_INVULNERABILITY` 除外），确保半血触发二阶段永不被高伤秒杀跳过。
+2. **即时满血切阶段**：跨阶段立即 `flushPendingLaunch()` + `cancelActiveMove()` + 提升 `Attributes.MAX_HEALTH` + `setHealth(getMaxHealth())` + 更新 `ServerBossEvent` 颜色/名称与 `refreshDimensions()`；NBT 读写保存 `Phase2` 且读档时先恢复上限再恢复保存血量。
+3. **防跨 Boss 机制冲突**：
+   - 抓取/连打定身目标时，若目标进入无敌变身态（如 `FawangEntity.isTransformingMode()`）必须立刻松手。
+   - 对抗带近战吸收/高倍反伤的 Boss（如法王格挡）时，破盾或二阶段攻击应附加/转用无视护甲的伤害源（如 `damageSources().wither()`），防止高频连段自杀。
+
+---
+
+## 五、Oculus 光影兼容、粒子尺寸与防卡顿
+
+1. **渲染通道**：在 Oculus + Embeddium 环境下，自发光层/残影臂优先使用 **`RenderType.eyes(...)`**，避免 `RenderType.entityTranslucentEmissive(...)` 引发着色器重编译卡顿。
+2. **自定义自发光粒子**：继承 `TextureSheetParticle`，返回 **`ParticleRenderType.PARTICLE_SHEET_LIT`** 且覆写 `getLightColor()` 返回 `0xF000F0`（满亮度，避免半透明排序开销）。
+3. **粒子尺寸与密度控制**（禁止“大团遮脸”）：
+   - 自定义光点粒子 `baseQuadSize` 控制在 **`0.06F ~ 0.12F`**，寿命 `7 ~ 15t`。
+   - 原版 `DustParticleOptions` 缩放控制在 **`0.65F ~ 0.90F`**（禁止 `1.6F+`），黑烟用 `SMOKE` 代替 `LARGE_SMOKE`。
+   - 单次命中环形 `sendParticles` 发包总数控制在 **`8 ~ 12`** 次以内，防止连打期瞬间刷爆客户端与光影管线。
+
+---
+
+## 六、PCL 2.13+ 联调环境排障速查
+
+遇到游戏无报错假死（退出码 `-805306369` / Windows `Application Hang`）或“存档被另一个实例锁定”时，按此顺序 30 秒定位：
+
+1. **核查实际启动的 Java 版本**：1.20.1 Forge + Oculus 必须用 **Java 17**；绝不能用 **Java 25 (`java-runtime-epsilon`) + `-XX:+UseCompactObjectHeaders`**（会频繁引发无日志假死）。
+2. **PCL 2.13 Java 列表位置**：PCL 2.13 已将 Java 列表从旧注册表 `HKCU:\Software\PCL` 迁至 **`%APPDATA%\PCL\config.json` (`JavaList`)**；修改注册表无效时直接检查并写入该文件。
+3. **内存上限**：16 GB 物理内存机器建议分配 **`5120 ~ 5632 MB`**（忌分 `7.5 GB+` 榨干剩余内存导致系统与光影狂吃虚拟内存假死）。
+4. **存档锁定修复**：先查后台是否残留假死 `java.exe` / `javaw.exe` 进程（先尝试 `CloseMainWindow()`，超时再强杀），再删除 `saves/<世界>/session.lock`。
