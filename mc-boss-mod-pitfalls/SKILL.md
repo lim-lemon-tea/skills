@@ -32,6 +32,8 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 2. **双端隔离**：实体类（如 `onSyncedDataUpdated`）中触发客户端镜头震动、粒子或 UI 时，必须通过 `DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ...)` 隔离，禁止服务端直接加载 `net.minecraft.client.*`。
 3. **Windows Gradle JDK 定位**：若系统 `PATH` 无 `java`，自动探测 `C:\Users\lemon\.jdks\jdk-17*` 或 Adoptium/Microsoft JDK 17，并在同一 PowerShell 会话设置 `$env:JAVA_HOME` 与 `$env:PATH` 后执行 `.\gradlew.bat build --no-daemon`。
 4. **打包同步校验**：构建成功后，同步 JAR 到客户端 `mods/` 目录，并解压校验新增 `.class`、贴图、粒子 JSON 与掉落表已打入重混淆 JAR。
+5. **`SynchedEntityData` 多字段乱序坑（必防）**：1.20.1 `SynchedEntityData.packDirty()` 按 FastUtil `Int2ObjectOpenHashMap` 哈希桶顺序发包，而非字段定义顺序。同 tick 分别写入 `DATA_ANIM_ID` 与 `DATA_ANIM_SEQ` 时，`SEQ` 可能先到达客户端并读到旧的 `ID == 0`，导致攻击动画/张嘴等状态完全不触发。关联触发状态（动画、顿帧等）一律打包为单个 `EntityDataAccessor<Integer>`（`(seq << 8) | value`）原子同步。
+6. **超大水生实体 A\* 寻路假死与防穿地**：`4~5` 格宽水生实体配 `FOLLOW_RANGE=64` 使用原版 `WaterBoundPathNavigation` / `RandomSwimmingGoal` 会引发单次近十万次流体检查，直接拖死 `Server thread`（`Can't keep up!`）。应覆写 `createPath` 返回 `null` 禁用 A\*，改用零寻路直接向量巡航，并配套底部离地抬升、左/中/右三向须状探针避障及贴底俯仰角（`swimPitch`）钳制，防止狭小水域穿入地下。
 
 ---
 
@@ -47,7 +49,7 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
    - 每次命中采用 `2 tick` 活性窗口 + `hitWindowMask` 位掩码防单帧擦边空刀，分离水平距离与垂直容差以稳定拦截浮空目标。
    - 命中前强制 `victim.invulnerableTime = 0`，杜绝连招被原版 10t 无敌帧吞伤；对高抗击退 Boss 保留约 `45%` 最低击退系数，保证肉眼可见的受击踉跄。
 3. **五重打击感**
-   - **双端顿帧 + 延迟爆飞**：命中时同步 `DATA_HITSTOP_TICKS` + `DATA_HITSTOP_SEQ`；客户端将 `animate()` 的 `speed` 置 `0.0F` 精确冻结在命中帧并叠加渲染微震；服务端暂停 `activeMoveTick` 与双方速度（用 `skipHitstopDecrement` 避免触发当帧误扣 1t），顿帧结束瞬间用 `ClientboundSetEntityMotionPacket` 干脆炸飞目标。
+   - **双端顿帧 + 延迟爆飞**：命中时用单个 `EntityDataAccessor<Integer>` 打包同步 `(seq << 8) | hitstopTicks`（避免多字段乱序）；客户端将 `animate()` 的 `speed` 置 `0.0F` 精确冻结在命中帧并叠加渲染微震；服务端暂停 `activeMoveTick` 与双方速度（用 `skipHitstopDecrement` 避免触发当帧误扣 1t），顿帧结束瞬间用 `ClientboundSetEntityMotionPacket` 干脆炸飞目标。
    - **短促阻尼震屏**：客户端监听 `ViewportEvent.ComputeCameraAngles`（指数衰减 `0.62F`），按命中档位（轻/重/终结/变身）与距离触发。
    - **三层音效**：轻击（`PLAYER_ATTACK_CRIT` + `PLAYER_ATTACK_STRONG` + `ZOMBIE_ATTACK_IRON_DOOR`）、重击（`WARDEN_ATTACK_IMPACT` + 暴击 + `IRON_GOLEM_ATTACK`）、终结（监守者冲击 + `GENERIC_EXPLODE` + `ANVIL_LAND` + `WITHER_BREAK_BLOCK`）。
    - **精确接触点特效**：取 `bossMid.lerp(victimMid, 0.72D)` 触发 `FLASH` + `SWEEP_ATTACK` + `CRIT` + 垂直冲击波环 + 脚下 `BLOCK` 碎石；出招前 `2t` 补破风声与挥击弧。
@@ -83,3 +85,4 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 2. **PCL 2.13 Java 列表位置**：PCL 2.13 已将 Java 列表从旧注册表 `HKCU:\Software\PCL` 迁至 **`%APPDATA%\PCL\config.json` (`JavaList`)**；修改注册表无效时直接检查并写入该文件。
 3. **内存上限**：16 GB 物理内存机器建议分配 **`5120 ~ 5632 MB`**（忌分 `7.5 GB+` 榨干剩余内存导致系统与光影狂吃虚拟内存假死）。
 4. **存档锁定修复**：先查后台是否残留假死 `java.exe` / `javaw.exe` 进程（先尝试 `CloseMainWindow()`，超时再强杀），再删除 `saves/<世界>/session.lock`。
+5. **无日志假死抓栈与三线程死锁排查**：若 Java 17 与内存正常仍报 `AppHangB1` / `-805306369`，在假死瞬间用 JDK `jstack -l <PID>` 导出线程栈。已实测 `[Forge]RevelationFix-1.20.1-4.4.jar`（内嵌于 `GoetyRevelation`）在 `EntityExpandedContext.<init>` 中用 `CompletableFuture.runAsync` 持 `entityHealthData` 锁写 `SynchedEntityData`，遇 `fintastic` 等 `onSyncedDataUpdated -> refreshDimensions()` 实体会触发 `ForkJoinPool` / `Server thread` / `Render thread` 三线程 AB-BA 死锁；需通过 Forge CoreMod 改为原线程同步执行。
