@@ -33,7 +33,14 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 3. **Windows Gradle JDK 定位**：若系统 `PATH` 无 `java`，自动探测 `C:\Users\lemon\.jdks\jdk-17*` 或 Adoptium/Microsoft JDK 17，并在同一 PowerShell 会话设置 `$env:JAVA_HOME` 与 `$env:PATH` 后执行 `.\gradlew.bat build --no-daemon`。
 4. **打包同步校验**：构建成功后，同步 JAR 到客户端 `mods/` 目录，并解压校验新增 `.class`、贴图、粒子 JSON 与掉落表已打入重混淆 JAR。
 5. **`SynchedEntityData` 多字段乱序坑（必防）**：1.20.1 `SynchedEntityData.packDirty()` 按 FastUtil `Int2ObjectOpenHashMap` 哈希桶顺序发包，而非字段定义顺序。同 tick 分别写入 `DATA_ANIM_ID` 与 `DATA_ANIM_SEQ` 时，`SEQ` 可能先到达客户端并读到旧的 `ID == 0`，导致攻击动画/张嘴等状态完全不触发。关联触发状态（动画、顿帧等）一律打包为单个 `EntityDataAccessor<Integer>`（`(seq << 8) | value`）原子同步。
-6. **超大水生实体 A\* 寻路假死与防穿地**：`4~5` 格宽水生实体配 `FOLLOW_RANGE=64` 使用原版 `WaterBoundPathNavigation` / `RandomSwimmingGoal` 会引发单次近十万次流体检查，直接拖死 `Server thread`（`Can't keep up!`）。应覆写 `createPath` 返回 `null` 禁用 A\*，改用零寻路直接向量巡航，并配套底部离地抬升、左/中/右三向须状探针避障及贴底俯仰角（`swimPitch`）钳制，防止狭小水域穿入地下。
+6. **超大水生实体 A\* 寻路假死、深潜防漂与互斗防穿模**：
+   - `4~5` 格宽水生实体配 `FOLLOW_RANGE=64` 走原版 `WaterBoundPathNavigation` / `RandomSwimmingGoal` 会引发单次近十万次流体检查拖死主线程；应覆写 `createPath` 返回 `null` 禁用 A\*，改用直接向量巡航 + 三向须状探针避障。
+   - 放大模型（如 `2.0×`）视觉背鳍顶点可达 `getY() + 6.7~7.6` 格；必须禁掉 `jumpInLiquid` 与原版 `SmoothSwimmingMoveControl`，以 `surfaceY - visualTopOffset - 2.0` 作水下上限并用 PD 深度保持器（`kp=0.04, kd=0.60`）在 `travel()` 移动前修正 `vy`，彻底杜绝水面漂浮。
+   - 多部件巨兽互斗需在 `travel()` 前对双方全部 `PrehistoricPartEntity` AABB 做质量比软碰撞分离，近战改为停靠敌方躯干表面外 `0.5` 格 + 切向绕圈 + 错开攻击窗口（`>= 15t`）。
+7. **`setupRotations` 俯仰角正负号与客户端速度坑（必防）**：
+   - `LivingEntityRenderer.setupRotations` 在 `scale(-1, -1, 1)` 之前执行，世界 `+Y` 朝上而模型吻部在 `-Z`。`Axis.XP.rotationDegrees(+pitch)` 为**抬头**、负角为**低头**，目标俯仰角必须用 `+atan2(vy, horiz)`（切忌加负号导致上浮低头、贴底防穿地钳制反置）。
+   - 客户端 `PathfinderMob.getDeltaMovement()` 不会每 tick 随服务端同步，计算游速/俯仰角在客户端应改用 `super.tick()` 后的 `(getX() - xo, getY() - yo, getZ() - zo)` 实际位移。
+   - 播放 `CATMULLROM` 咬合/抓取动画时，将程序化呼吸与追击张口权重归零，避免与关键帧叠加导致闭嘴不严或下颌抖动。
 
 ---
 
