@@ -37,7 +37,10 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
    - `4~5` 格宽水生实体配 `FOLLOW_RANGE=64` 走原版 `WaterBoundPathNavigation` / `RandomSwimmingGoal` 会引发单次近十万次流体检查拖死主线程；应覆写 `createPath` 返回 `null` 禁用 A\*，改用直接向量巡航 + 三向须状探针避障。
    - 放大模型（如 `2.0×`）视觉背鳍顶点可达 `getY() + 6.7~7.6` 格；必须禁掉 `jumpInLiquid` 与原版 `SmoothSwimmingMoveControl`，以 `surfaceY - visualTopOffset - 2.0` 作水下上限并用 PD 深度保持器（`kp=0.04, kd=0.60`）在 `travel()` 移动前修正 `vy`，彻底杜绝水面漂浮。
    - 多部件巨兽互斗需在 `travel()` 前对双方全部 `PrehistoricPartEntity` AABB 做质量比软碰撞分离，近战改为停靠敌方躯干表面外 `0.5` 格 + 错开攻击窗口（`>= 15t`）；侧移/拉距走位时必须将位移方向与朝向解耦（`strafeFacingTarget` 始终面朝对手），避免把尾巴/背部朝向敌人。
-   - 水生巨兽攻击陆地目标防穿地与岸边检测：检测水岸不可只查 `target.y - 1`（河岸常高出水面 2~6 格导致漏判），须垂直扫 `y-8..y+2`；伏击前须在离岸安全水域（距岸 `>= 吻长`）布位面朝目标，破浪跃岸期间在 `travel()` 绕过原版粘滞地面摩擦、按 `findGroundTopY` 钳制腹部离地并在岸边提前停体让长颈/大颚从高处覆咬，拖回水时保持面朝岸边倒拖，杜绝大头插进土里。
+   - 水生巨兽攻击陆地目标防穿地与岸边检测：检测水岸不可只查 `target.y - 1`（河岸常高出水面 2~6 格导致漏判），须垂直扫 `y-8..y+2`；伏击前须在离岸安全水域（距岸 `>= 吻长`）布位面朝目标，破浪跃岸期间在 `travel()` 绕过原版粘滞地面摩擦、按 `findGroundTopY` 钳制腹部离地并在岸边提前停体让长颈/大颚从高处覆咬，咬中瞬间**零停顿立即全速向离岸深水回撤**，杜绝卡岸穿模。
+9. **多部件实体（`PartEntity`）兼容「生物大乱斗（MobBattle）」激怒杖与点选判定坑（必防）**：
+   - **根因**：`mobbattle-1.20.1-2.5.3-forge` 的 `CrossPlatformStuffImpl.tryGetEntity(Entity)` 存在写法缺陷——对被左键点中的 `PartEntity` 调用了 `entity.isMultipartEntity()` 而非 `entity instanceof PartEntity`，导致点击头/颈/尾任意子部件全返回 `null`、完全选不中！
+   - **修复**：在自定义 `PartEntity` 子类覆写 `isMultipartEntity()` 返回 `true`、`getParts()` 返回 `new PartEntity<?>[]{this}`（让 `MobBattle` 沿 `getParent()` 正确解包出父实体），同时覆写 `getPickRadius()`（如 `0.65F`）与 `interact()` 转发给父实体，并按放大后真实视觉高度配齐主/子碰撞箱尺寸。
 7. **`setupRotations` 俯仰角正负号与客户端速度坑（必防）**：
    - `LivingEntityRenderer.setupRotations` 在 `scale(-1, -1, 1)` 之前执行，世界 `+Y` 朝上而模型吻部在 `-Z`。`Axis.XP.rotationDegrees(+pitch)` 为**抬头**、负角为**低头**，目标俯仰角必须用 `+atan2(vy, horiz)`（切忌加负号导致上浮低头、贴底防穿地钳制反置）。
    - 客户端 `PathfinderMob.getDeltaMovement()` 不会每 tick 随服务端同步，计算游速/俯仰角在客户端应改用 `super.tick()` 后的 `(getX() - xo, getY() - yo, getZ() - zo)` 实际位移。
