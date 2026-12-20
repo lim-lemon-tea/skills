@@ -41,6 +41,9 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
    - `LivingEntityRenderer.setupRotations` 在 `scale(-1, -1, 1)` 之前执行，世界 `+Y` 朝上而模型吻部在 `-Z`。`Axis.XP.rotationDegrees(+pitch)` 为**抬头**、负角为**低头**，目标俯仰角必须用 `+atan2(vy, horiz)`（切忌加负号导致上浮低头、贴底防穿地钳制反置）。
    - 客户端 `PathfinderMob.getDeltaMovement()` 不会每 tick 随服务端同步，计算游速/俯仰角在客户端应改用 `super.tick()` 后的 `(getX() - xo, getY() - yo, getZ() - zo)` 实际位移。
    - 播放 `CATMULLROM` 咬合/抓取动画时，将程序化呼吸与追击张口权重归零，避免与关键帧叠加导致闭嘴不严或下颌抖动。
+8. **大型长体水生生物自然游姿（Alex's Mobs / CachalotWhale 方案）**：
+   - **骨骼父子连通**：`tail_base` / `tail_1` 必须挂为 `body_core` / `torso` 的子节点（忌与躯干同级挂在 `root` 下），否则翻滚/俯仰时腰部断层裂开。
+   - **64-tick `ringBuffer` 3D 脊柱拖尾**：不要在 `Renderer.setupRotations` 里整身刚性 `Axis.XP` 俯仰（20~36 格长生物会像硬木跷跷板）。双端用 64-tick 环形缓冲记录 `[yBodyRot, swimPitch]`，在 `Model.setupAnim` 内由躯干、头颈（领转/领潜）及各尾段按时间延迟 `getTrailYawDelta(older, newer)` / `getTrailPitchDelta` 分段弯曲，叠加 Citadel 式 `chainSwing` 行波、头部反向稳头及低速悬浮轻摆。
 
 ---
 
