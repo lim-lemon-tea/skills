@@ -37,17 +37,20 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
    - `4~5` 格宽水生实体配 `FOLLOW_RANGE=64` 走原版 `WaterBoundPathNavigation` / `RandomSwimmingGoal` 会引发单次近十万次流体检查拖死主线程；应覆写 `createPath` 返回 `null` 禁用 A\*，改用直接向量巡航 + 三向须状探针避障。
    - 放大模型（如 `2.0×`）视觉背鳍顶点可达 `getY() + 6.7~7.6` 格；必须禁掉 `jumpInLiquid` 与原版 `SmoothSwimmingMoveControl`，以 `surfaceY - visualTopOffset - 2.0` 作水下上限并用 PD 深度保持器（`kp=0.04, kd=0.60`）在 `travel()` 移动前修正 `vy`，彻底杜绝水面漂浮。
    - 多部件巨兽互斗需在 `travel()` 前对双方全部 `PrehistoricPartEntity` AABB 做质量比软碰撞分离，近战改为停靠敌方躯干表面外 `0.5` 格 + 错开攻击窗口（`>= 15t`）；侧移/拉距走位时必须将位移方向与朝向解耦（`strafeFacingTarget` 始终面朝对手），避免把尾巴/背部朝向敌人。
-   - 水生巨兽攻击陆地目标防穿地与岸边检测：检测水岸不可只查 `target.y - 1`（河岸常高出水面 2~6 格导致漏判），须垂直扫 `y-8..y+2`；伏击前须在离岸安全水域（距岸 `>= 吻长`）布位面朝目标，破浪跃岸期间在 `travel()` 绕过原版粘滞地面摩擦、按 `findGroundTopY` 钳制腹部离地并在岸边提前停体让长颈/大颚从高处覆咬，咬中瞬间**零停顿立即全速向离岸深水回撤**，杜绝卡岸穿模。
-9. **多部件实体（`PartEntity`）兼容「生物大乱斗（MobBattle）」激怒杖与点选判定坑（必防）**：
-   - **根因**：`mobbattle-1.20.1-2.5.3-forge` 的 `CrossPlatformStuffImpl.tryGetEntity(Entity)` 存在写法缺陷——对被左键点中的 `PartEntity` 调用了 `entity.isMultipartEntity()` 而非 `entity instanceof PartEntity`，导致点击头/颈/尾任意子部件全返回 `null`、完全选不中！
-   - **修复**：在自定义 `PartEntity` 子类覆写 `isMultipartEntity()` 返回 `true`、`getParts()` 返回 `new PartEntity<?>[]{this}`（让 `MobBattle` 沿 `getParent()` 正确解包出父实体），同时覆写 `getPickRadius()`（如 `0.65F`）与 `interact()` 转发给父实体，并按放大后真实视觉高度配齐主/子碰撞箱尺寸。
+   - 水生巨兽攻击陆地目标防穿地、岸边检测与“掉头拖入开阔海域再进食”两段状态机：检测水岸不可只查 `target.y - 1`（河岸常高出水面 2~6 格导致漏判），须垂直扫 `y-8..y+2`；伏击前在离岸安全水域（距岸 `>= 吻长`）布位面朝目标，破浪期间在 `travel()` 绕过粘滞地面摩擦并按 `findGroundTopY` 钳制腹部离地。岸边初咬必须设为**非致死叼咬**（防低血量牛羊/村民死在岸边导致拖行中断）；咬中瞬间**零停顿立即 180° 掉头**（注意仍在浅水且 `yawErr > 75°` 时先用离岸合成速度外拉转正，禁止直接沿朝岸方向前推导致重新顶上岸），保持闭嘴中性游姿游至经 `isOpenDeepSea`（8 方向 8/14 格半径 + 水深检测）确认的开阔深海后，再无缝切入从闭嘴起手的 `ANIM_SHORE_FEED` 开始进食撕咬。
 7. **`setupRotations` 俯仰角正负号与客户端速度坑（必防）**：
    - `LivingEntityRenderer.setupRotations` 在 `scale(-1, -1, 1)` 之前执行，世界 `+Y` 朝上而模型吻部在 `-Z`。`Axis.XP.rotationDegrees(+pitch)` 为**抬头**、负角为**低头**，目标俯仰角必须用 `+atan2(vy, horiz)`（切忌加负号导致上浮低头、贴底防穿地钳制反置）。
    - 客户端 `PathfinderMob.getDeltaMovement()` 不会每 tick 随服务端同步，计算游速/俯仰角在客户端应改用 `super.tick()` 后的 `(getX() - xo, getY() - yo, getZ() - zo)` 实际位移。
    - 播放 `CATMULLROM` 咬合/抓取动画时，将程序化呼吸与追击张口权重归零，避免与关键帧叠加导致闭嘴不严或下颌抖动。
-8. **大型长体水生生物自然游姿（Alex's Mobs / CachalotWhale 方案）**：
+8. **大型长体水生生物自然游姿与丝滑弧线转向（Alex's Mobs + UP2 + BVF 方案）**：
    - **骨骼父子连通**：`tail_base` / `tail_1` 必须挂为 `body_core` / `torso` 的子节点（忌与躯干同级挂在 `root` 下），否则翻滚/俯仰时腰部断层裂开。
-   - **64-tick `ringBuffer` 3D 脊柱拖尾**：不要在 `Renderer.setupRotations` 里整身刚性 `Axis.XP` 俯仰（20~36 格长生物会像硬木跷跷板）。双端用 64-tick 环形缓冲记录 `[yBodyRot, swimPitch]`，在 `Model.setupAnim` 内由躯干、头颈（领转/领潜）及各尾段按时间延迟 `getTrailYawDelta(older, newer)` / `getTrailPitchDelta` 分段弯曲，叠加 Citadel 式 `chainSwing` 行波、头部反向稳头及低速悬浮轻摆。
+   - **杜绝“木棍原地旋转”的两大物理坑**：
+     1. 不可直接把速度 `lerp` 向 `dest - pos`（180° 掉头时与当前速度抵消归零，巨兽停在原地如转盘木棍旋转，侧移也会蟹行）；应仿 UP2 `SmoothSwimmingMoveControl` / BVF `BvfWaterAnimalMoveControl`，推进力始终严格沿当前朝向 `getHorizontalForward()` 施加（`swimArcToward`），急转时保留 `~62%`（不低于 `0.24`）前进速度自然划出平滑圆弧。
+     2. 原版 `LivingEntity.tickHeadTurn()` 在客户端会按移动方向或 `±75°` 阈值硬扳 `yBodyRot` 导致转向卡顿/脊柱无弯；必须覆写 `createBodyControl()` 与 `tickHeadTurn()`，在客户端用 `Mth.rotLerp(0.34F, yBodyRot, getYRot())` 保持 `yBodyRot` 每帧丝滑插值。
+   - **UP2 + BVF 混合 C 型脊柱弯曲**：在 64-tick `ringBuffer` 3D 拖尾基础上，融合 UP2 弹簧角速度累积器 `tailYaw += (-yawDiff - tailYaw) * 0.18F`（首帧即时起弯）与 BVF `SharkAnimator` 累积式 `yawTrail(i+5..21 -> 0)` 传波；头部/颈部取反号（右转 `yRot > 0`）主动**领转入弯**，多节尾巴取同向渐进（右转 `yRot < 0`）形成连贯 C 弯，叠加躯干向内压弯侧倾（右转 `zRot < 0`）、内侧胸鳍/鳍肢制动下压、外侧前掠及转向尾拍推力增强。
+9. **多部件实体（`PartEntity`）兼容「生物大乱斗（MobBattle）」激怒杖与点选判定坑（必防）**：
+   - **根因**：`mobbattle-1.20.1-2.5.3-forge` 的 `CrossPlatformStuffImpl.tryGetEntity(Entity)` 存在写法缺陷——对被左键点中的 `PartEntity` 调用了 `entity.isMultipartEntity()` 而非 `entity instanceof PartEntity`，导致点击头/颈/尾任意子部件全返回 `null`、完全选不中！
+   - **修复**：在自定义 `PartEntity` 子类覆写 `isMultipartEntity()` 返回 `true`、`getParts()` 返回 `new PartEntity<?>[]{this}`（让 `MobBattle` 沿 `getParent()` 正确解包出父实体），同时覆写 `getPickRadius()`（如 `0.65F`）与 `interact()` 转发给父实体，并按放大后真实视觉高度配齐主/子碰撞箱尺寸。
 
 ---
 
