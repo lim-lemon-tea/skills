@@ -24,6 +24,10 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 - **根因**：十余套高频 `CATMULLROM` 动画直接写在 `public static final` 字段初始化里，会合并进单个 `<clinit>`，极易超过 JVM 65535 字节限制报 `code too large for static initializer`。
 - **预防**：每套动画一律封装为独立 `private static AnimationDefinition build_XXX()` 方法，静态字段仅写 `public static final AnimationDefinition XXX = build_XXX();`。
 
+### 3. 动作切换 1 帧硬跳（僵硬）与 `EntityModel` 单例共享坑
+- **根因**：`HierarchicalModel.setupAnim` 每帧先 `resetPose()` 再直接切换 `IDLE` / 各攻击 `AnimationState`（且攻击裁剪了尾帧），导致“待机 ↔ 攻击 ↔ 连段 ↔ 侧移”瞬间 1 帧瞬移；同时 Minecraft 对同类所有实体**共享同一个 `EntityModel` 实例**，若直接把上一帧骨骼状态作为字段存在 Model 中，同屏多个同类 Boss 会互相污染姿态。
+- **预防**：在 Model 中使用 **`WeakHashMap<Entity, ModelPoseBlender>`** 按实体隔离每根骨骼的 `(x, y, z, xRot, yRot, zRot)` 快照；监听实体唯一姿态键 `getClientPoseBlendKey()`（动作态返回 `1000 + clientAnimSeq`，常态返回 `strafeDir + 2`），切换时执行 `4.0~4.5 tick` 三次缓出（Cubic Ease-Out + 最短角差 `wrapRadians`）交叉淡入淡出，并配合骨盆/膝盖/小臂/衣带二次延迟步行动画彻底消除生硬感。
+
 ---
 
 ## 二、1.20.1 Forge 编译与双端安全规范
