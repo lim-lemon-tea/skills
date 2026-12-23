@@ -17,6 +17,7 @@ Agent skills I use and share. Each skill lives in its own folder with a `SKILL.m
 | [ffmpeg-skill](ffmpeg-skill/) | Edit video and audio locally with FFmpeg: cut, join, reframe, captions, overlays, loudness, platform exports and delivery checks. |
 | [beat-sync-editing](beat-sync-editing/) | Plan beat-synced edits: BPM-to-frame cut grids, phrase-based cutting, match/J/L cuts, speed ramps and pacing arcs for mashups and music-driven videos. |
 | [video-editing](video-editing/) | Edit real footage with FFmpeg and Remotion: cut lists, concatenation, proxies, audio normalization, scene and silence detection, social reframing. |
+| [marketing-video-jianying-workflow](marketing-video-jianying-workflow/) | 9:16 marketing-account short video editing workflow (ChatCut to Jianying Pro): silence-detected voice sync, cutout title boxes, independent editable text tracks, PiP animated memes, and free BGM mixing. |
 
 ## Install
 
@@ -36,6 +37,7 @@ npx skills add lim-lemon-tea/skills@video
 npx skills add lim-lemon-tea/skills@ffmpeg-skill
 npx skills add lim-lemon-tea/skills@beat-sync-editing
 npx skills add lim-lemon-tea/skills@video-editing
+npx skills add lim-lemon-tea/skills@marketing-video-jianying-workflow
 ```
 
 Or clone the whole repo:
