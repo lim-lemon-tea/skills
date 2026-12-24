@@ -28,6 +28,15 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 - **根因**：`HierarchicalModel.setupAnim` 每帧先 `resetPose()` 再直接切换 `IDLE` / 各攻击 `AnimationState`（且攻击裁剪了尾帧），导致“待机 ↔ 攻击 ↔ 连段 ↔ 侧移”瞬间 1 帧瞬移；同时 Minecraft 对同类所有实体**共享同一个 `EntityModel` 实例**，若直接把上一帧骨骼状态作为字段存在 Model 中，同屏多个同类 Boss 会互相污染姿态。
 - **预防**：在 Model 中使用 **`WeakHashMap<Entity, ModelPoseBlender>`** 按实体隔离每根骨骼的 `(x, y, z, xRot, yRot, zRot)` 快照；监听实体唯一姿态键 `getClientPoseBlendKey()`（动作态返回 `1000 + clientAnimSeq`，常态返回 `strafeDir + 2`），切换时执行 `4.0~4.5 tick` 三次缓出（Cubic Ease-Out + 最短角差 `wrapRadians`）交叉淡入淡出，并配合骨盆/膝盖/小臂/衣带二次延迟步行动画彻底消除生硬感。
 
+### 4. 程序化游动/受击高频抖动与相位爆炸坑（必防）
+- **根因 1（相位爆炸）**：在 `Model.setupAnim` 中把累积递增相位 `swimDist` 或 `ageInTicks` 乘以动态变化的频率参数（如 `cos(swimDist * (0.28F * (1 + gape * 0.28F)))`），当 `swimDist` 累积到数百~数千后，`gape` 一旦平滑渐变，瞬时相位增量 `Δω * swimDist` 暴增数十弧度，导致整条模型剧烈抽搐抖动。
+- **根因 2（同 tick 双重转向 / 后置站位点折返）**：攻击前摇内同 tick 先后调用 `faceToward` 与 `steerToward`，或 `strafeFacingTarget` 在站位点位于实体身后时朝身后 180° 折返，导致 `yBodyRot` 反复左右跳变带动整条脊柱抖动。
+- **根因 3（高频平移震颤）**：受击反应或顿帧时使用高频正弦位移（如 `sin(age * 2.4F)` 叠加 `torso.x += ...`）会呈现廉价抽搐感。
+- **预防**：
+  - `cos(swimDist * freq)` 中的 `freq` **必须为常量**；加速摆尾一律在 `Entity.tick()` 中按步长增量积分进 `swimDist`（`swimDist += base + speed + surgeExtra`），模型侧仅动态缩放振幅。
+  - 每 tick 至多调用一次转向函数；`strafeFacingTarget` 仅在目标站位点位于前方（`dot > 0.25`）时才向其弧线切入。
+  - 巨兽受击反应改用低频厚重侧倾/晃动（`0.42~0.46 rad/t` + 慢插值 `0.16~0.22`），禁用 `torso.x` 高频左右平移抖动。
+
 ---
 
 ## 二、1.20.1 Forge 编译与双端安全规范
