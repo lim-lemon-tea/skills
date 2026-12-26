@@ -71,9 +71,12 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 9. **多部件实体（`PartEntity`）兼容「生物大乱斗（MobBattle）」激怒杖与点选判定坑（必防）**：
    - **根因**：`mobbattle-1.20.1-2.5.3-forge` 的 `CrossPlatformStuffImpl.tryGetEntity(Entity)` 存在写法缺陷——对被左键点中的 `PartEntity` 调用了 `entity.isMultipartEntity()` 而非 `entity instanceof PartEntity`，导致点击头/颈/尾任意子部件全返回 `null`、完全选不中！
    - **修复**：在自定义 `PartEntity` 子类覆写 `isMultipartEntity()` 返回 `true`、`getParts()` 返回 `new PartEntity<?>[]{this}`（让 `MobBattle` 沿 `getParent()` 正确解包出父实体），同时覆写 `getPickRadius()`（如 `0.65F`）与 `interact()` 转发给父实体，并按放大后真实视觉高度配齐主/子碰撞箱尺寸。
-10. **大型整合包 `EntityRenderers.PROVIDERS` 并发丢桶导致随机实体 `entityrenderer is null` 崩溃（必防）**：
-   - **根因**：原版 `EntityRenderers.PROVIDERS` 是非线程安全 `java.util.HashMap`。`EntityRenderersEvent.RegisterRenderers` 在主线程先写入后，整合包内部分大模组（已实测 `L_Enders_Cataclysm`、`Mowzie's Mobs`、`Legendary Monsters`）在并行 `FMLClientSetupEvent`（`Worker-Main-*` 线程池）中**未包 `enqueueWork`** 直接高频调用 `EntityRenderers.register(...)`，触发并发 `HashMap.resize()` 时会静默丢弃先前注册的实体桶，实机召唤该实体首帧即在 `EntityRenderDispatcher.shouldRender`（Oculus `ShadowRenderer.renderEntities`）报 `NullPointerException: entityrenderer is null`。
-   - **预防**：在 `FMLClientSetupEvent` 中通过 `event.enqueueWork(...)`（严格在全部并行 `FMLClientSetupEvent` 线程结束后、`EntityRenderDispatcher.onResourceManagerReload` 构建 `ImmutableMap` 前，于 Render 线程串行执行）用 `EntityRenderers.register(...)` 兜底重申本模组全部实体渲染器，并在 `EntityRenderersEvent.AddLayers` 校验 `event.getRenderer(type) != null`。
+10. **Forge 47.4.x (`eventbus-6.2.x`) 同包同名内部 `@EventBusSubscriber` 类 ASM 包装名静默碰撞坑（高危必防）**：
+   - **根因**：Forge 1.20.1-47.4.20 升级至 `eventbus-6.2.33` 后，`IEventListenerFactory.getUniqueName(Method)` 将动态监听器类名改为 `%s.__%s_%s_%s`（依次取 `packageName`、`declaringClass.getSimpleName()`、`methodName`、`paramType.getSimpleName()`），**移除了旧版自增序号且 `getSimpleName()` 会剥离外部类名**。当同一包下存在多个带同名内部类（如 `com.fawang.registry.SkeletonReaperRegistry$ClientSetup`、`ShaShaBossRegistry$ClientSetup`、`SatanBossRegistry$ClientSetup`、`PainBossRegistry$ClientSetup`）且 `@SubscribeEvent` 方法名相同（如 `onRegisterLayers` / `onRegisterRenderers` / `onClientSetup`）时，`ModLauncherFactory.enqueueWrapper` 的 `PENDING.computeIfAbsent(name, ...)` 与 `Class.forName(name)` 会直接复用首个注册的包装类，**无任何报错地把后续所有 Boss 的模型层、渲染器与客户端特效注册静默丢弃**——召唤立即报 `entityrenderer is null`，或补注渲染器后启动即报 `No model for layer ...#main` 触发资源包 `Recovery` 清空全部渲染器。
+   - **预防**：所有 Boss 的模型层（`RegisterLayerDefinitions`）、实体渲染器（`RegisterRenderers`）与客户端总线特效（`FMLClientSetupEvent`）**统一收口到唯一顶层类**（如 `ClientModEvents`），禁止同包下多个类定义同名内部 `@Mod.EventBusSubscriber` 类（`ClientSetup` / `ClientModEvents` 等）；构建后静态校验全模组 `@SubscribeEvent` 的 `(package, simpleClassName, methodName, paramSimpleName)` 四元组 100% 唯一。
+11. **大型整合包 `EntityRenderers.PROVIDERS` 并发丢桶兜底**：
+   - **根因**：原版 `EntityRenderers.PROVIDERS` 是非线程安全 `java.util.HashMap`。部分大模组（已实测 `L_Enders_Cataclysm`、`Mowzie's Mobs`、`Legendary Monsters`）在并行 `FMLClientSetupEvent` 中未包 `enqueueWork` 直接调用 `EntityRenderers.register(...)`，并发 `resize()` 有概率丢弃已有实体渲染器桶。
+   - **预防**：在顶层 `ClientModEvents.onClientSetup` 的 `event.enqueueWork(...)` 中串行重申本模组全部实体渲染器，并在 `EntityRenderersEvent.AddLayers` 校验 `event.getRenderer(type) != null`。
 
 ---
 
