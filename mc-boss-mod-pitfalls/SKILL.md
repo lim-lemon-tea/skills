@@ -100,7 +100,9 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 3. **防跨 Boss 机制冲突**：
    - 抓取/连打定身目标时，若目标进入无敌变身态（如 `FawangEntity.isTransformingMode()`）必须立刻松手。
    - 对抗带近战吸收/高倍反伤的 Boss（如法王格挡）时，破盾或二阶段攻击应附加/转用无视护甲的伤害源（如 `damageSources().wither()`），防止高频连段自杀。
-   - **对抗高弹反/多段减伤跨模组 Boss（如《传奇怪物》堕落圣骑 `NewPossessedPaladin`）**：堕落圣骑除 `450 HP / 15 护甲 / damageCap=20` 外，还具备 `isParrying() -> 0.1×`（90% 减伤反击）与 `reducedDamageTicks=100t -> 0.6×`（5 秒 40% 减伤）。纯物理单发高伤极易被护甲 + 减伤 + 上限多重吞掉；应将近战单次打击拆分为物理 `mobAttack(this)` + `55%~65%` `sonicBoom(this)` 穿甲真伤（零 `IS_FIRE`/`WITHER`/`IS_PROJECTILE` 标签），配合自身常驻减伤、紧单次伤害上限与近战 AI 技能池混入腾空/远程大招（防贴身肉搏永不触发空中技）。
+   - **对抗《传奇怪物》堕落圣骑（`PossessedPaladinEntity` / 奥莱恩·碎裂之兆）两大隐蔽秒杀与吞伤坑（必防）**：
+     1. **血量上限机制秒杀**：`PossessedPaladinEntity` 每次命中通过 `applyStackingEffect` 叠加 `ModEffects.SOUL_FRACTURE`（`SoulEater`），属性修改器为 `MAX_HEALTH -20% MULTIPLY_TOTAL`，叠到 5 层直接 `-100% MAX_HEALTH` 将任意 Boss 血上限压成 `1 HP` 无视护甲与 `damageCap` 直接秒杀，并附带 `STUN` 与 `startRiding` 强制骑乘抓走。**预防**：Boss 实体在 `canBeAffected` 与 `forceAddEffect` 拦截全部 `MobEffectCategory.HARMFUL` 负面效果，并覆写 `startRiding` 返回 `false`。
+     2. **同 tick 拆分伤害被 `BossInvulnerabilityTime=10t` 吞掉**：堕落圣骑受任意一次 `hurt()` 后立即开启 `10 tick` 硬无敌（且高度差 `> 4` 格会触发 `isTargetCheesing(-4, 4)` 免疫）。若单次挥砍同 tick 拆成 `mobAttack` + `sonicBoom` 两次 `hurt()`，第二段穿甲伤会被堕落圣骑 100% 吞掉，而对无硬无敌的本模组其他 Boss 又造成双倍秒杀失衡！**预防**：每次近战严格只调用 **1 次** `hurt()`（普攻 `mobAttack`，重击/二阶段 `sonicBoom`），悬停技能高度控制在 `≤ 3.5` 格，且不要盲目拉高多段投射物倍率。
 
 ---
 
