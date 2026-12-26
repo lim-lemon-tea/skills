@@ -48,7 +48,7 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 
 ## 二、1.20.1 Forge 编译与双端安全规范
 
-1. **伤害类型常量**：凋零伤害判定用 `source.is(DamageTypes.WITHER)`，1.20.1 **不存在** `DamageTypeTags.IS_WITHER`。
+1. **伤害类型与音效常量（1.20.1 专坑）**：凋零伤害判定用 `source.is(DamageTypes.WITHER)`，1.20.1 **不存在** `DamageTypeTags.IS_WITHER`；`SoundEvents.SOUL_ESCAPE` 在 1.20.1 直接为 `SoundEvent`（并非 1.20.5+ 的 `Holder.Reference`），禁止写 `.value()`。
 2. **双端隔离**：实体类（如 `onSyncedDataUpdated`）中触发客户端镜头震动、粒子或 UI 时，必须通过 `DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ...)` 隔离，禁止服务端直接加载 `net.minecraft.client.*`。
 3. **Windows Gradle JDK 定位**：若系统 `PATH` 无 `java`，自动探测 `C:\Users\lemon\.jdks\jdk-17*` 或 Adoptium/Microsoft JDK 17，并在同一 PowerShell 会话设置 `$env:JAVA_HOME` 与 `$env:PATH` 后执行 `.\gradlew.bat build --no-daemon`。
 4. **打包同步校验**：构建成功后，同步 JAR 到客户端 `mods/` 目录，并解压校验新增 `.class`、贴图、粒子 JSON 与掉落表已打入重混淆 JAR。
