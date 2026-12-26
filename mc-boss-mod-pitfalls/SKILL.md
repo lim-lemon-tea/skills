@@ -71,6 +71,9 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
 9. **多部件实体（`PartEntity`）兼容「生物大乱斗（MobBattle）」激怒杖与点选判定坑（必防）**：
    - **根因**：`mobbattle-1.20.1-2.5.3-forge` 的 `CrossPlatformStuffImpl.tryGetEntity(Entity)` 存在写法缺陷——对被左键点中的 `PartEntity` 调用了 `entity.isMultipartEntity()` 而非 `entity instanceof PartEntity`，导致点击头/颈/尾任意子部件全返回 `null`、完全选不中！
    - **修复**：在自定义 `PartEntity` 子类覆写 `isMultipartEntity()` 返回 `true`、`getParts()` 返回 `new PartEntity<?>[]{this}`（让 `MobBattle` 沿 `getParent()` 正确解包出父实体），同时覆写 `getPickRadius()`（如 `0.65F`）与 `interact()` 转发给父实体，并按放大后真实视觉高度配齐主/子碰撞箱尺寸。
+10. **大型整合包 `EntityRenderers.PROVIDERS` 并发丢桶导致随机实体 `entityrenderer is null` 崩溃（必防）**：
+   - **根因**：原版 `EntityRenderers.PROVIDERS` 是非线程安全 `java.util.HashMap`。`EntityRenderersEvent.RegisterRenderers` 在主线程先写入后，整合包内部分大模组（已实测 `L_Enders_Cataclysm`、`Mowzie's Mobs`、`Legendary Monsters`）在并行 `FMLClientSetupEvent`（`Worker-Main-*` 线程池）中**未包 `enqueueWork`** 直接高频调用 `EntityRenderers.register(...)`，触发并发 `HashMap.resize()` 时会静默丢弃先前注册的实体桶，实机召唤该实体首帧即在 `EntityRenderDispatcher.shouldRender`（Oculus `ShadowRenderer.renderEntities`）报 `NullPointerException: entityrenderer is null`。
+   - **预防**：在 `FMLClientSetupEvent` 中通过 `event.enqueueWork(...)`（严格在全部并行 `FMLClientSetupEvent` 线程结束后、`EntityRenderDispatcher.onResourceManagerReload` 构建 `ImmutableMap` 前，于 Render 线程串行执行）用 `EntityRenderers.register(...)` 兜底重申本模组全部实体渲染器，并在 `EntityRenderersEvent.AddLayers` 校验 `event.getRenderer(type) != null`。
 
 ---
 
