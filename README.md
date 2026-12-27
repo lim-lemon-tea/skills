@@ -19,6 +19,9 @@ Agent skills I use and share. Each skill lives in its own folder with a `SKILL.m
 | [video-editing](video-editing/) | Edit real footage with FFmpeg and Remotion: cut lists, concatenation, proxies, audio normalization, scene and silence detection, social reframing. |
 | [marketing-video-jianying-workflow](marketing-video-jianying-workflow/) | 9:16 marketing-account short video editing workflow (ChatCut to Jianying Pro): silence-detected voice sync, cutout title boxes, independent editable text tracks, PiP animated memes, and free BGM mixing. |
 | [mc-prehistoric-creature-polish](mc-prehistoric-creature-polish/) | Minecraft 1.20.1+ Forge creature animation, swimming, signature combat skills (grab-thrash fling, 720° death roll, kill roar), and fierce Box-UV eye pixel-art + 3D render verification guide. |
+| [mc-boss-mod-pitfalls](mc-boss-mod-pitfalls/) | Minecraft 1.20.1 Forge Boss mod pitfall & prevention guide: coordinate alignment, `<clinit>` 64KB splitting, hitstop/dual-side sync, phase-clamp locks, Oculus shader/particle rules, Forge 47.4 EventBus 6.2 collision, and PCL/Java 17 hang debugging. |
+| [传奇生物动作skill](传奇生物动作skill/) | Minecraft 1.20.1+ vanilla keyframe (`CATMULLROM`) boss animation and combat-feel guide inspired by Legendary Monsters (hips-pivot rig, anticipation/impact/overshoot/recovery, server hit-frame sync). |
+| [cli-anything-photoshop](cli-anything-photoshop/) | CLI harness automating Adobe Photoshop via Windows COM: projects, layers, selections, text, adjustments, and multi-format exports. |
 
 ## Install
 
@@ -40,6 +43,9 @@ npx skills add lim-lemon-tea/skills@beat-sync-editing
 npx skills add lim-lemon-tea/skills@video-editing
 npx skills add lim-lemon-tea/skills@marketing-video-jianying-workflow
 npx skills add lim-lemon-tea/skills@mc-prehistoric-creature-polish
+npx skills add lim-lemon-tea/skills@mc-boss-mod-pitfalls
+npx skills add lim-lemon-tea/skills@传奇生物动作skill
+npx skills add lim-lemon-tea/skills@cli-anything-photoshop
 ```
 
 Or clone the whole repo:
