@@ -120,6 +120,9 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
    - 自定义光点粒子 `baseQuadSize` 控制在 **`0.06F ~ 0.12F`**，寿命 `7 ~ 15t`。
    - 原版 `DustParticleOptions` 缩放控制在 **`0.65F ~ 0.90F`**（禁止 `1.6F+`），黑烟用 `SMOKE` 代替 `LARGE_SMOKE`。
    - 单次命中环形 `sendParticles` 发包总数控制在 **`8 ~ 12`** 次以内，防止连打期瞬间刷爆客户端与光影管线。
+4. **世界坐标定位屏幕折射（Forge 47.4.20）**。在 `RenderLevelStageEvent.Stage.AFTER_LEVEL`，事件的 `PoseStack` 已含投影。对相机相对坐标先套用这个栈再乘投影矩阵，会让镜头正前方的点也出现 `clip.w < 0`，着色器正常加载却没有画面变化。
+   - 用插值后的世界坐标减相机位置，再用 `new Matrix3f(RenderSystem.getInverseViewRotationMatrix()).invert()` 转入观察空间。补齐齐次分量 1，只乘一次 `event.getProjectionMatrix()`。确认 `clip.w > 0` 后做透视除法，按主帧缓冲的实际视口换算像素坐标。
+   - 实测可在同一帧截取折射前后的画面，分别用普通 Forge 和 Oculus + Embeddium + BSL 检查近景、远景及偏离屏幕中心的目标。对照直线背景的弯曲范围和波心位置，避免把实体移动当成折射。
 
 ---
 
