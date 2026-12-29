@@ -44,6 +44,10 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
   - 必加循环 `IDLE_COMBAT` 侧身弓步呼吸架势；全部攻击动画驱动双阶段共享根节点 `everything`（下蹲、腾空、`LINEAR` 360° 旋斩、空中倾角）与双腿弓步，并纳入 `ModelPoseBlender` 插值列表。
   - 在 Renderer 侧用 Oculus 安全的 `RenderType.eyes(...)`（取中心高亮不透明纹素）为每招渲染专属 3D 世界空间刀光/同心突刺环/巨型链鞭弧/六角盾/交叉 X 闪斩，保证每段攻击一眼可辨。
 
+### 6. 持刀动作的多层旋转与刀尖偏移
+- 腰、胸、肩、肘与腕的旋转会沿父子链累乘。可直接编排角色局部空间里的刀尖方向与刃面倾角，再用父链旋转的逆乘以目标旋转，换回手腕局部姿态。需要保留的整身旋转应排除在抵消范围外。
+- 1.20.1 附带的 JOML 1.10.5 在 `Quaternionf.getEulerAnglesZYX` 的 X 角分母里加了 y²，复合旋转时可能明显偏航。对归一化四元数，X 角用 `atan2(y*z + w*x, 0.5 - x*x - y*y)`。按 `ModelPart` 的 ZYX 顺序重建并比对实际刀尖和握柄位置，检查命中帧、收招最低点与跨动作插值。
+
 ---
 
 ## 二、1.20.1 Forge 编译与双端安全规范
@@ -92,7 +96,9 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
    - 每次命中采用 `2 tick` 活性窗口 + `hitWindowMask` 位掩码防单帧擦边空刀，分离水平距离与垂直容差以稳定拦截浮空目标。
    - 命中前强制 `victim.invulnerableTime = 0`，杜绝连招被原版 10t 无敌帧吞伤；对高抗击退 Boss 保留约 `45%` 最低击退系数，保证肉眼可见的受击踉跄。
 3. **五重打击感**
-   - **双端顿帧 + 延迟爆飞**：命中时用单个 `EntityDataAccessor<Integer>` 打包同步 `(seq << 8) | hitstopTicks`（避免多字段乱序）；客户端将 `animate()` 的 `speed` 置 `0.0F` 精确冻结在命中帧并叠加渲染微震；服务端暂停 `activeMoveTick` 与双方速度（用 `skipHitstopDecrement` 避免触发当帧误扣 1t），顿帧结束瞬间用 `ClientboundSetEntityMotionPacket` 干脆炸飞目标。
+   - **双端顿帧与恢复跳帧**。1.20.1 的 `AnimationState.updateTime` 会累加相邻采样时刻的差值。若只在渲染时固定年龄，解除顿帧后传入原始年龄，暂停期间的时长会在一帧内补播。低帧率下仅在渲染时将速度设为零也可能错过整段暂停。
+     - 动作按实体维护局部时钟，以 `state.start(0)` 开始。命中时同步动作序号、命中刻和停顿长度，等本批数据更新完再按序号匹配。暂停期间保持命中刻并关闭部分刻插值，恢复后从该刻继续。服务端若用 `skipHitstopDecrement` 跳过一次倒计时，客户端也要计入这一次。姿态混合和衣物摆动使用扣除累计暂停时间的时钟。
+     - 回归测试应覆盖持续渲染、暂停期间一次也不渲染和连续释放同一招。验证恢复后半刻的累计时间等于 `命中刻 × 50 + 25` 毫秒（1 倍速）。服务端暂停技能计时与双方速度，顿帧结束后才释放缓存的击退。对玩家可用 `ClientboundSetEntityMotionPacket` 同步。
    - **短促阻尼震屏**：客户端监听 `ViewportEvent.ComputeCameraAngles`（指数衰减 `0.62F`），按命中档位（轻/重/终结/变身）与距离触发。
    - **三层音效**：轻击（`PLAYER_ATTACK_CRIT` + `PLAYER_ATTACK_STRONG` + `ZOMBIE_ATTACK_IRON_DOOR`）、重击（`WARDEN_ATTACK_IMPACT` + 暴击 + `IRON_GOLEM_ATTACK`）、终结（监守者冲击 + `GENERIC_EXPLODE` + `ANVIL_LAND` + `WITHER_BREAK_BLOCK`）。
    - **精确接触点特效**：取 `bossMid.lerp(victimMid, 0.72D)` 触发 `FLASH` + `SWEEP_ATTACK` + `CRIT` + 垂直冲击波环 + 脚下 `BLOCK` 碎石；出招前 `2t` 补破风声与挥击弧。
