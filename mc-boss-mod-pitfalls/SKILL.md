@@ -1,11 +1,13 @@
 ---
 name: mc-boss-mod-pitfalls
-description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵盖 Blockbench/Three.js 导出坐标系对齐、双手握刀定位、人形走跑与落脚校准、超大动画类 64KB 拆分、打击感与双端顿帧同步、跨阶段锁血防跳段、Oculus 光影粒子兼容与尺寸规范、PCL 2.13 Java 17 环境与假死/存档锁排查。触发词：MC模组、Forge Boss、加Boss、模组避坑、Boss动画、Oculus粒子、PCL卡退。
+description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵盖整套角色动作提示词与验收、Blockbench/Three.js 导出坐标系对齐、双手握刀定位、人形走跑与落脚校准、超大动画类 64KB 拆分、打击感与双端顿帧同步、跨阶段锁血防跳段、Oculus 光影粒子兼容与尺寸规范、PCL 2.13 Java 17 环境与假死/存档锁排查。触发词：MC模组、Forge Boss、加Boss、模组避坑、Boss动画、Oculus粒子、PCL卡退。
 ---
 
 # Minecraft 1.20.1 Forge Boss 模组开发避坑与预防清单
 
 在开始编写或集成任何 Minecraft 1.20.1 Forge Boss 实体、模型、动画、粒子或打包测试前，**默认执行本清单**，将历史上踩过的坑全部提前消除。
+
+做整套角色动作或编写动作需求时，按[角色整套动作提示词](references/character-animation-prompt.md)检查从待机到接招、再回到移动态的完整过程。以用户指定的角色风格、修改范围和原有判定为准，按实际骨骼与技能选择适用条目。
 
 ---
 
