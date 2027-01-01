@@ -22,9 +22,10 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
     - `KeyframeAnimations.degreeVec(rx, ry, rz)` → **`degreeVec(rx, -ry, -rz)`**（ZYX 欧拉顺序完全保真）。
   - 导入任何第三方模型/动画前，先抽查 1 个正面附件（如腰带结、眼睛、脚尖）与 1 个直拳前扑帧的 Z 符号。
 
-### 2. 超大 `AnimationDefinition` 触发 `<clinit>` 64KB 溢出
-- **根因**：十余套高频 `CATMULLROM` 动画直接写在 `public static final` 字段初始化里，会合并进单个 `<clinit>`，极易超过 JVM 65535 字节限制报 `code too large for static initializer`。
-- **预防**：每套动画一律封装为独立 `private static AnimationDefinition build_XXX()` 方法，静态字段仅写 `public static final AnimationDefinition XXX = build_XXX();`。
+### 2. 超大 `AnimationDefinition` 触发 `<clinit>` 64KB 溢出与静态字段声明顺序坑
+- **根因 1（64KB 溢出）**：十余套高频 `CATMULLROM` 动画直接写在 `public static final` 字段初始化里，会合并进单个 `<clinit>`，极易超过 JVM 65535 字节限制报 `code too large for static initializer`。
+- **根因 2（`<clinit>` 静态字段顺序空指针）**：拆分为 `public static final AnimationDefinition XXX = build_XXX();` 后，若 `build_XXX()` 内部引用了本类的辅助静态常量/骨骼名数组（如 `private static final String[] SKIRT_PANELS = {...}`），而该辅助数组声明在 `XXX` 字段**下方**，编译期零报错警告，但运行期首次渲染实体触发 `<clinit>` 时该数组仍为 `null`，直接抛 `ExceptionInInitializerError`（`NullPointerException`）卡退。
+- **预防**：每套动画一律封装为独立 `private static AnimationDefinition build_XXX()` 方法；**所有辅助 `static final` 常量与骨骼名数组必须声明在全部 `AnimationDefinition` 字段最顶部**，构建后对动画类执行 `Class.forName(...)` 初始化自检。
 
 ### 3. 动作切换 1 帧硬跳（僵硬）与 `EntityModel` 单例共享坑
 - **根因**：`HierarchicalModel.setupAnim` 每帧先 `resetPose()` 再直接切换 `IDLE` / 各攻击 `AnimationState`（且攻击裁剪了尾帧），导致“待机 ↔ 攻击 ↔ 连段 ↔ 侧移”瞬间 1 帧瞬移；同时 Minecraft 对同类所有实体**共享同一个 `EntityModel` 实例**，若直接把上一帧骨骼状态作为字段存在 Model 中，同屏多个同类 Boss 会互相污染姿态。
