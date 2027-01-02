@@ -81,6 +81,26 @@ description: Minecraft 1.20.1 Forge Boss 模组开发避坑与预防指南。涵
   - 原版末影龙颈部为平级 5 节独立块；若在**父子嵌套**颈链（`neck_0 -> neck_1 -> ... -> skull`）每节直接叠加 `cos(i*0.5 + f8) * 0.115` 与 `-dY * 0.085`，4 节累乘会叠加出 `40°~50°` 仰天点头！嵌套颈链必须采用前庭稳定 S 波（近端 `neck_0/1` 随振翅轻俯、远端 `neck_2/3` 与 `skull` 反向补偿抵消，净抬头变化 ≤ 3°）。
   - **+Z 尾骨 `xRot` 正负号**：朝后延伸（`+Z`）的尾骨绕 `+X` 旋转时 **`+xRot` 向上抬（`-Y`）、`-xRot` 向下垂（`+Y`）**；悬停下垂与死亡垂尾必须用负角（如 `-2.8°/节`），且环形缓冲对每节尾骨高度差俯仰限幅在 `±0.036 rad` 内，否则悬停或骤降会反向卷成竖直蝎尾。常态巡航/滑翔/悬停之间不要用 `PoseBlender` 冻结混合（仅对离散技能/死亡切换触发混合）。
 
+### 12. 四足衔剑巨兽 20Hz 步态卡顿、攻击直腿穿地、反膝与“拍剑背”僵硬坑
+- **根因 1（20Hz 步态阶跃卡顿）**：客户端 `tickClient()` 每 tick 更新一次 `stridePhase` / `strideWeight` / `smoothYawVel`，若 `setupAnim` 直接读取而未保存 `prev*` 做 `partialTick` 插值（且相位对 `1.0F` 取模后插值会跳变），高刷屏下奔跑会被锁在 20 FPS 阶跃卡顿，跨方块台阶 `onGround()` 瞬断还会抽腿。
+- **根因 2（蹲身直腿穿地与犬科肘膝反折）**：四肢挂在 `body` 下时，技能仅做 `body.y += 10~15` 下蹲而不解算四肢 IK，四条直腿会直接扎入地下 10+ 像素；且犬科前肢肘关节朝后（`lower.xRot <= 0` 前折）、后肢膝/股胫关节朝前而飞节朝后（`lower.xRot >= 0` 后折），反向给符号会折成火烈鸟反膝。
+- **根因 3（口衔横剑短弧抽搐、剑脊拍人与剑柄穿颚）**：横向咬在嘴里的巨剑（如剑身沿 `+X`、双刃沿 `±Y`、静息后掠 `~123°`）若只给 `head.yRot += 50°` 根本扫不到正前方，纯 `yRot` 会用宽剑面拍击空气，大改 `sword.yRot/zRot` 又会让剑柄穿破上下颚。
+- **预防**：
+  - 用不取模连续相位 `prevStrideTotal -> strideTotal` 做 `Mth.frac(Mth.lerp(pt, ...))` 亚 Tick 插值，加 3-tick 台阶离地宽容与 `tickHeadTurn` 平滑躯干跟转，由对角小跑（Trot）平滑过渡至犬科旋回疾驰（Rotary Gallop：`BL -> BR -> FR -> FL` + 腾空收腹期 + 前庭稳视 + 压弯侧倾）。
+  - 全程（含呼吸、急刹、三连踏步、人立扬躯、落地缓冲）用四肢双骨解析 IK（含掌垫前后缘滚动补偿与 `PoseBlender` 后置 `clampLimbAboveGround` 防过渡陷地）；人立蓄力时后肢 IK 撑地、双前肢屈肘收爪于胸前。
+  - 用口衔巨剑刃向链求解器：保持 `sword.yRot/zRot` 锁死在咬合初始角零穿颚，在 `root` 空间构建 `[X_blade | Y_edge | Z_normal]`，按挥砍速度切线自动利用双刃对称性（`<= 90°` 绕圆柱剑柄 `sword.xRot` 翻刃）对齐锋刃，由 `body` 领转 + 四元数 `slerp` 分配 `neck`（46%）/`head`（54%）打出 `210°+` 正反手连贯大弧，并叠加服务端跑动急刹滑步与多 Tick 蹬地突进曲线。
+
+### 13. 人形 Boss 动作僵硬四大隐蔽根因（腿挂 `body`、步态 `contact` 断层、`strafeDir` 冻腿与未消弯副手）
+- **根因 1（腿挂 `body` 下却在攻击帧转 `body.xRot/zRot`）**：若程序化骨骼将 `left_leg`/`right_leg` 直接挂在 `body` 下，攻击关键帧旋转 `body.xRot`（如 `+22°~+26°`）会把双腿连同骨盆像木偶一样整块翘离地面，且破坏步态 IK 落地。
+- **根因 2（步态 `contact` 截断跳脚与 `settleFoot` 抹平外八）**：在 `sampleFoot` 中对 `contact = clamp((front + back) / stride, ...)` 强行截断，会破坏 `front - stride * contact == -back` 的 C¹ 连续性，每半步在支撑→摆动切换点产生数像素瞬移；且 `settleFoot` 重算 `thigh.setRotation(hip, 0, spread)` 会清零 `thigh.yRot` 抹平自然足尖外展。
+- **根因 3（高频 `strafeDir` 写入 `getClientPoseBlendKey()`）**：把每 10~14 tick 切换的侧移方向编入 `PoseBlendKey`，会导致 `PoseBlender` 反复快照并冻结双腿 4 tick，走位呈机械顿挫；且未区分上下半身混合与持武手腕四元数 `slerp` 会让刀锋切换发僵。
+- **根因 4（大角度副手初始弯肘未反向抵消 + 动画时长被截断）**：副手默认搭鞘大角度屈肘（如 `-99°`）若不在攻击与奔跑中按比例反向抵消，手臂会僵硬外撅；动画 `withLength` 长于服务端 `getDurationForSkill()` 会在收招前 2~3 tick 硬切。
+- **预防**：
+  - 腿挂 `body` 下时，`body` 仅作 `POSITION` 下蹲/前冲平移，全部前倾/后仰/扭腰/鞭甩经 `waist -> torso -> chest -> neck -> head` 分层滞后传递，并给足部 IK 与 `settleFoot` 保留 `thigh.yRot` 平面求解。
+  - `contact` 严格取 `(front + back) / stride`（同步调整 `WALK_STRIDE`/`RUN_STRIDE` 使走有双支撑、跑有腾空期），零跳点。
+  - 侧移改用每 tick 平滑插值 `clientStrafeSmooth`，禁止写入 `PoseBlendKey`；`PoseBlender` 拆分上下半身（持续步行不重置下肢）并对持武手腕用四元数 `slerp`。
+  - 全部技能时长与服务端 `getDurationForSkill()` 1:1 对齐，长通道技能（如蓄力/硬直窗）必须写入呼吸起伏避免静帧站桩。
+
 ---
 
 ## 二、1.20.1 Forge 编译与双端安全规范
